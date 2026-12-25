@@ -25,4 +25,6 @@ Si la page de la télé se ferme, **Reprendre la partie** retrouve les scores.
 
 ## Sons
 
-`audio/buzzer.mp3` (fin du chrono) et `audio/tous-repondu.mp3` (tout le monde a répondu) viennent du quiz judo. Il n'y a pas de musique.
+Ils viennent du quiz judo : `audio/question-millionaire.mp3` (pendant qu'on attend les réponses), `audio/tous-repondu.mp3` (révélation quand tout le monde a répondu) et `audio/buzzer.mp3` (révélation à la fin du chrono). Pas de musique entre les questions.
+
+Pas de son ? Clique une fois n'importe où sur la page de la télé.
