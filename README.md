@@ -14,7 +14,7 @@ La télé affiche les questions, chacun répond sur son téléphone en scannant 
 
 La réponse s'affiche toute seule dès que tout le monde a répondu, ou à la fin du chrono.
 
-**Points** : 100 par bonne réponse, plus jusqu'à 50 selon la vitesse. Pour les nombres, les trois plus proches marquent 150, 100 et 50. La finale compte double.
+**Points** : comme sur Kahoot. Une bonne réponse rapporte de 1 000 points (immédiate) à 500 points (dernière seconde), une mauvaise 0. Pour les nombres, le plus proche garde tous ses points de vitesse, le 2e 70 %, le 3e 40 %. La finale compte double.
 
 Si la page de la télé se ferme, **Reprendre la partie** retrouve les scores.
 

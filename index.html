@@ -169,6 +169,7 @@ const store = mem(() => localStorage), sess = mem(() => sessionStorage);
 const rid = () => Math.random().toString(36).slice(2, 9);
 const clone = o => JSON.parse(JSON.stringify(o));
 const nf = v => Number(v).toLocaleString('fr-FR', {maximumFractionDigits:2, useGrouping:Math.abs(v) >= 3000 || v % 1 !== 0});
+const pts = n => Number(n).toLocaleString('fr-FR');
 const pl = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
 /* Espaces insécables : « », ?, ! et : ne partent jamais seuls à la ligne. */
 const fr = s => String(s || '').trim().replace(/ ([»?!:;%])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
@@ -391,13 +392,15 @@ function ask(){
   clearInterval(H.tk); H.tk = setInterval(() => { if (H.phase !== 'question') return clearInterval(H.tk);
     const l = Math.max(0, Math.ceil(Q().t - (Date.now() - H.t0) / 1000)), c = $('#clk'); if (l !== H.sec) { H.sec = l; if (l && l <= 5) SFX.tick(); if (c) { c.textContent = l; c.classList.toggle('hot', l <= 5); } } if (!l) reveal(false); }, 100);
 }
+/* Points comme sur Kahoot : 1000 pour une réponse immédiate, 500 à la dernière seconde, 0 si c'est faux. */
+const speed = (el, q) => el < 500 ? 1000 : Math.round(1000 * (1 - Math.min(1, el / (q.t * 1000)) / 2));
 function reveal(all){
   if (H.phase !== 'question') return; clearInterval(H.tk); const q = Q(), x = R().double ? 2 : 1; H.phase = 'reveal'; SFX.think(false);
   H.ps.forEach(p => { p.prev = p.score; });
   if (q.type === 'nombre') {
     const ds = [...new Set([...H.ans.values()].map(a => Math.abs(a.v - q.v)))].sort((a, b) => a - b);
-    H.ans.forEach(a => { a.won = ([150, 100, 50][ds.indexOf(Math.abs(a.v - q.v))] || 0) * x; });
-  } else H.ans.forEach(a => { a.won = a.v === q.c ? (100 + Math.round(50 * Math.max(0, 1 - a.el / (q.t * 1000)))) * x : 0; });
+    H.ans.forEach(a => { a.won = Math.round(speed(a.el, q) * ([1, .7, .4][ds.indexOf(Math.abs(a.v - q.v))] || 0)) * x; });
+  } else H.ans.forEach(a => { a.won = a.v === q.c ? speed(a.el, q) * x : 0; });
   H.ans.forEach((a, pid) => { const p = H.ps.get(pid); if (p) p.score += a.won; });
   all ? SFX.allIn() : SFX.buzzer();
   if ([...H.ans.values()].some(a => a.won)) FX.burst(50);
@@ -408,7 +411,7 @@ function count(){ const c = $('#cnt'); if (!c || H.phase !== 'question') return;
 function lobbyPl(neu){ const n = $('#pls'); if (!n) return; const a = [...H.ps.values()]; $('#pn').textContent = a.length ? pl(a.length, 'joueur') : 'En attente du premier joueur…';
   n.innerHTML = a.map(p => `<span class="tag ${p.on ? '' : 'off'} ${p.pid === neu ? 'pop' : ''}">${p.av} ${esc(p.name)}</span>`).join(''); }
 const rankRows = () => { const a = ranking().slice(0, 14), half = a.length > 7 ? Math.ceil(a.length / 2) : a.length;
-  return `<div class="rank" style="grid-template-rows:repeat(${half || 1},auto)">${a.map(p => `<div class="rk"><i>${place(p)}</i><span>${p.av} ${esc(p.name)}</span><b>${p.score}</b></div>`).join('')}</div>${H.ps.size > 14 ? `<p class="miss">et ${H.ps.size - 14} autres</p>` : ''}`; };
+  return `<div class="rank" style="grid-template-rows:repeat(${half || 1},auto)">${a.map(p => `<div class="rk"><i>${place(p)}</i><span>${p.av} ${esc(p.name)}</span><b>${pts(p.score)}</b></div>`).join('')}</div>${H.ps.size > 14 ? `<p class="miss">et ${H.ps.size - 14} autres</p>` : ''}`; };
 function draw(){
   document.body.className = 'tv'; const f = H.phase, nx = $('#b-next'); nx.textContent = nextLabel(); nx.hidden = !nextLabel(); nx.disabled = H.busy; $('#b-snd').textContent = SFX.on ? 'Son activé' : 'Son coupé';
   if (f === 'lobby') {
@@ -427,16 +430,16 @@ function draw(){
     const q = Q(), rv = f === 'reveal', n = q.a.map((_, i) => [...H.ans.values()].filter(a => a.v === i).length), win = [...H.ans].filter(([, a]) => a.won).sort((a, b) => b[1].won - a[1].won);
     let body = '', foot = '<div id="cnt"></div>';
     if (q.type !== 'nombre') body = `<div class="gifts">${q.a.map((a, i) => `<div class="gift g${i} ${rv ? (i === q.c ? 'yes' : 'no') : ''}">${BOW(RIB[i])}<span class="lab">${esc(a)}</span>${rv ? `<span class="n">${n[i]}</span>` : ''}</div>`).join('')}</div>`;
-    else if (rv) body = `<div class="vnum">${nf(q.v)}</div><div class="row">${[...H.ans].sort((a, b) => Math.abs(a[1].v - q.v) - Math.abs(b[1].v - q.v)).slice(0, 10).map(([k, a]) => `<span class="tag ${a.won ? '' : 'off'}">${esc(H.ps.get(k).av + ' ' + H.ps.get(k).name)} : ${nf(a.v)}${a.won ? ` (+${a.won})` : ''}</span>`).join('')}</div>`;
-    else body = '<p class="lead">Tape un nombre sur ton téléphone. Les trois plus proches marquent.</p>';
-    if (rv) foot = `${q.x ? `<p class="why">${esc(q.x)}</p>` : ''}${q.type !== 'nombre' ? `<p class="miss">${win.length ? 'Bien vu ' + win.slice(0, 8).map(([k, a]) => esc(H.ps.get(k).name) + ' +' + a.won).join(', ') + (win.length > 8 ? ' et ' + (win.length - 8) + ' autres' : '') : 'Personne n’a trouvé !'}</p>` : win.length ? '' : '<p class="miss">Personne n’a répondu.</p>'}`;
+    else if (rv) body = `<div class="vnum">${nf(q.v)}</div><div class="row">${[...H.ans].sort((a, b) => Math.abs(a[1].v - q.v) - Math.abs(b[1].v - q.v)).slice(0, 10).map(([k, a]) => `<span class="tag ${a.won ? '' : 'off'}">${esc(H.ps.get(k).av + ' ' + H.ps.get(k).name)} : ${nf(a.v)}${a.won ? ` (+${pts(a.won)})` : ''}</span>`).join('')}</div>`;
+    else body = '<p class="lead">Tape un nombre sur ton téléphone. Les trois plus proches marquent, et la vitesse compte.</p>';
+    if (rv) foot = `${q.x ? `<p class="why">${esc(q.x)}</p>` : ''}${q.type !== 'nombre' ? `<p class="miss">${win.length ? 'Bien vu ' + win.slice(0, 8).map(([k, a]) => esc(H.ps.get(k).name) + ' +' + pts(a.won)).join(', ') + (win.length > 8 ? ' et ' + (win.length - 8) + ' autres' : '') : 'Personne n’a trouvé !'}</p>` : win.length ? '' : '<p class="miss">Personne n’a répondu.</p>'}`;
     app.innerHTML = `<section class="tvs"><div class="qtop"><span>${esc(R().emoji)} ${esc(R().name)}, question ${H.qi + 1} sur ${R().qs.length}${R().double ? ' (points doublés)' : ''}</span><span class="clock" id="clk">${rv ? '' : q.t}</span></div>
       <div class="qbox"><h1 class="qtx ${q.q.length > 70 ? 'long' : ''}">${esc(q.q)}</h1>${q.e ? `<div class="qem">${esc(q.e)}</div>` : ''}${q.img ? `<img class="qimg" alt="" src="${esc(q.img)}">` : ''}</div>${body}<div class="qft">${foot}</div></section>`; count();
   } else if (f === 'rank') app.innerHTML = `<section class="tvs"><h1 class="tt">Le classement après « ${esc(R().name)} »</h1>${rankRows()}</section>`;
   else if (f === 'podium') {
     const a = ranking(), N = podN(), H_ = ['44vh', '31vh', '20vh'], C = ['#c98306', PINE, '#1d4b8f'];
     app.innerHTML = `<section class="tvs" style="justify-content:flex-end;padding-bottom:var(--band)"><h1 class="tt">${H.busy ? 'Roulement de tambour…' : H.pod >= N ? (a.filter(p => p.score === a[0].score).length > 1 ? 'Égalité en tête !' : 'Bravo ' + esc(a[0].name) + ' !') : 'Qui monte sur le podium ?'}</h1>
-      <div class="pods">${[1, 0, 2].map(i => { const p = a[i]; if (!p) return ''; const s = i >= N - H.pod; return `<div class="pod ${s ? (i === N - H.pod && !H.busy ? 'new' : '') : 'hide'}"><div class="av">${p.av}</div><div class="nm">${esc(p.name)}</div><div class="blk" style="height:${H_[i]};background:${C[i]}"><big>${s ? place(p) : '?'}</big>${s ? p.score + ' points' : ''}</div></div>`; }).join('')}</div></section>`;
+      <div class="pods">${[1, 0, 2].map(i => { const p = a[i]; if (!p) return ''; const s = i >= N - H.pod; return `<div class="pod ${s ? (i === N - H.pod && !H.busy ? 'new' : '') : 'hide'}"><div class="av">${p.av}</div><div class="nm">${esc(p.name)}</div><div class="blk" style="height:${H_[i]};background:${C[i]}"><big>${s ? place(p) : '?'}</big>${s ? pts(p.score) + ' points' : ''}</div></div>`; }).join('')}</div></section>`;
   } else { app.innerHTML = `<section class="tvs"><div id="kt"></div>${rankRows()}</section>`; $('#kt').append(knitText(['JOYEUX NOËL'], 14)); $('#kt').style.width = 'min(56vw,800px)'; }
 }
 $('#b-next').onclick = e => { e.currentTarget.blur(); next(); };
@@ -487,9 +490,9 @@ function phone(){
     h = `<div class="tbar"><i id="tb" style="transform:scaleX(${Math.max(0, L / m.tot)})"></i></div><p class="pq">${esc(m.q)}</p>${m.e ? `<div style="font-size:46px">${esc(m.e)}</div>` : ''}` +
       (m.ty === 'nombre' ? (d ? `<div class="mid"><h2>Tu as dit ${nf(m.mine)}</h2><p>Réponse envoyée.</p></div>` : `<form id="nf" style="display:flex;flex-direction:column;gap:12px"><input id="nv" inputmode="decimal" autocomplete="off" placeholder="Ton nombre" aria-label="Ton nombre" style="font-size:34px;text-align:center;font-weight:800"><button class="btn wide">Envoyer</button><p class="err" role="alert"></p></form>`)
       : m.a.map((a, i) => `<button class="gift pg g${i} ${d ? (m.mine === i ? 'on' : 'fade') : ''}" data-i="${i}" ${d ? 'disabled' : ''}>${BOW(RIB[i])}<span class="lab">${esc(a)}</span></button>`).join('') + (d ? '<p>Réponse envoyée. On attend les autres.</p>' : '')); }
-  if (m.t === 'res') h = `<div class="mid"><div class="big">${m.won ? '🎁' : m.no ? '😴' : '🧦'}</div><h2>${m.won ? '+' + m.won + ' points' : m.no ? 'Trop tard !' : 'Raté !'}</h2>${m.won ? '' : `<p>La réponse était : <b>${esc(m.good)}</b></p>`}<p>Tu es ${nth(m.pl)} sur ${m.n}.</p></div>`;
-  if (m.t === 'rank') h = `<div class="mid"><div class="big">${m.end && m.pl === 1 ? '🏆' : P.av}</div><h2>${m.end && m.pl === 1 ? 'Tu as gagné !' : 'Tu es ' + nth(m.pl) + ' sur ' + m.n}</h2><p>${m.score} points</p>${m.end ? '<p>Joyeux Noël !</p>' : ''}</div>`;
-  app.innerHTML = `<section class="ph"><div class="hd"><span>${P.av} ${esc(P.name)}</span><span>${m.score} points</span></div>${h}${m.nx ? `<div class="chefbar"><button class="btn wide" id="nx" ${m.busy ? 'disabled' : ''}>${esc(m.nx)}</button></div>` : ''}</section>`;
+  if (m.t === 'res') h = `<div class="mid"><div class="big">${m.won ? '🎁' : m.no ? '😴' : '🧦'}</div><h2>${m.won ? '+' + pts(m.won) + ' points' : m.no ? 'Trop tard !' : 'Raté !'}</h2>${m.won ? '' : `<p>La réponse était : <b>${esc(m.good)}</b></p>`}<p>Tu es ${nth(m.pl)} sur ${m.n}.</p></div>`;
+  if (m.t === 'rank') h = `<div class="mid"><div class="big">${m.end && m.pl === 1 ? '🏆' : P.av}</div><h2>${m.end && m.pl === 1 ? 'Tu as gagné !' : 'Tu es ' + nth(m.pl) + ' sur ' + m.n}</h2><p>${pts(m.score)} points</p>${m.end ? '<p>Joyeux Noël !</p>' : ''}</div>`;
+  app.innerHTML = `<section class="ph"><div class="hd"><span>${P.av} ${esc(P.name)}</span><span>${pts(m.score)} points</span></div>${h}${m.nx ? `<div class="chefbar"><button class="btn wide" id="nx" ${m.busy ? 'disabled' : ''}>${esc(m.nx)}</button></div>` : ''}</section>`;
   const send = v => { P.net.send({t:'ans', id:m.id, v}); m.mine = v; phone(); if (navigator.vibrate) navigator.vibrate(20); };
   document.querySelectorAll('.pg:not(:disabled)').forEach(b => b.onclick = () => send(+b.dataset.i));
   if ($('#nf')) $('#nf').onsubmit = e => { e.preventDefault(); const s = $('#nv').value.replace(/\s/g, '').replace(',', '.'); if (s === '' || !isFinite(Number(s))) { $('.err').textContent = 'Écris un nombre, par exemple 1200.'; return; } send(Number(s)); };
